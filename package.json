@@ -1,0 +1,15 @@
+{
+  "name": "chetan-ai-studio",
+  "version": "1.0.0",
+  "description": "Multi-agent AI development platform",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@google/genai": "latest",
+    "express": "latest",
+    "cors": "latest",
+    "dotenv": "latest"
+  }
+}
