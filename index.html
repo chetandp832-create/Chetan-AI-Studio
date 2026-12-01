@@ -1,131 +1,277 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chetan AI Studio</title>
 
-    <title>Chetan AI Studio</title>
-
-    <style>
-        * {
-            box-sizing: border-box;
-            font-family: Arial, sans-serif;
-        }
-
-        body {
-            margin: 0;
-            background: #101522;
-            color: white;
-        }
-
-        header {
-            background: #1b2435;
-            padding: 22px;
-            text-align: center;
-        }
-
-        header h1 {
-            color: #55aaff;
-        }
-
-        .container {
-            max-width: 1200px;
-            margin: auto;
-            padding: 20px;
-        }
-
-        .welcome {
-            background: #202d43;
-            padding: 25px;
-            border-radius: 12px;
-            margin-bottom: 25px;
-        }
-
-        .welcome h2 {
-            color: #55aaff;
-        }
-
-        input {
-            width: 100%;
-            padding: 14px;
-            border-radius: 8px;
-            border: none;
-            margin: 15px 0;
-            font-size: 16px;
-        }
-
-        .grid {
-            display: grid;
-            grid-template-columns:
-                repeat(auto-fit, minmax(230px, 1fr));
-            gap: 15px;
-        }
-
-        .card {
-            background: #202d43;
-            padding: 20px;
-            border-radius: 12px;
-            border: 1px solid #354158;
-        }
-
-        .card h3 {
-            color: #55aaff;
-        }
-
-        .card p {
-            color: #c4ccda;
-            line-height: 1.5;
-        }
-
-        .status {
-            display: inline-block;
-            margin-top: 10px;
-            color: #ffc857;
-        }
-
-        footer {
-            text-align: center;
-            padding: 25px;
-            color: #9ba8bb;
-        }
-    </style>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101522;color:white;
+ font-family:Arial,sans-serif;
+}
+header{
+ background:#1b2435;padding:16px;
+ display:flex;justify-content:space-between;
+ align-items:center;border-bottom:1px solid #354158;
+}
+header h2{margin:0;color:#55aaff}
+button{cursor:pointer;border:0;border-radius:8px;padding:11px}
+.layout{display:flex;height:calc(100vh - 65px)}
+.sidebar{
+ width:260px;background:#151e2e;padding:15px;
+ overflow-y:auto;border-right:1px solid #354158;
+}
+.newchat{width:100%;background:#2788df;color:white}
+.agent{
+ padding:12px;margin-top:7px;background:#202d43;
+ border-radius:8px;cursor:pointer;font-size:14px;
+}
+.agent.active{border:1px solid #55aaff}
+.agent small{display:block;color:#9ba8bb;margin-top:5px}
+.main{
+ flex:1;display:flex;flex-direction:column;
+ min-width:0;
+}
+.top{
+ padding:13px 18px;border-bottom:1px solid #354158;
+ color:#55aaff;
+}
+#messages{
+ flex:1;overflow-y:auto;padding:20px;
+}
+.msg{
+ padding:13px 16px;margin:12px 0;
+ border-radius:12px;max-width:85%;
+ line-height:1.6;white-space:pre-wrap;
+ overflow-wrap:anywhere;
+}
+.user{background:#245b91;margin-left:auto}
+.bot{background:#202d43}
+.composer{
+ padding:15px;border-top:1px solid #354158;
+ background:#151e2e;
+}
+textarea{
+ width:100%;resize:none;min-height:55px;
+ max-height:150px;background:#202d43;
+ color:white;border:1px solid #354158;
+ border-radius:10px;padding:14px;font-size:16px;
+}
+.controls{display:flex;gap:9px;margin-top:10px;align-items:center}
+.send{background:#2788df;color:white}
+.attach{background:#354158;color:white}
+select{
+ background:#202d43;color:white;padding:10px;
+ border-radius:8px;border:1px solid #354158;
+}
+#files{display:none}
+#fileinfo{font-size:12px;color:#9ba8bb;margin-top:6px}
+@media(max-width:650px){
+ .sidebar{width:115px;padding:8px}
+ .agent{font-size:11px;padding:8px}
+ .agent small{display:none}
+ header h2{font-size:17px}
+ .msg{max-width:95%}
+}
+</style>
 </head>
 
 <body>
 
 <header>
-    <h1>🤖 Chetan AI Studio</h1>
-    <p>One AI Team. Multiple Skills. One Studio.</p>
+<h2>🤖 Chetan AI Studio</h2>
+<span>15 AI Agents</span>
 </header>
 
-<div class="container">
+<div class="layout">
 
-    <div class="welcome">
-        <h2>Welcome to Chetan AI Studio</h2>
-        <p>Your AI development team dashboard.</p>
-        <h3>Total AI Agents: 15</h3>
-        <p>1 Main AI Manager + 14 Specialist AI Agents</p>
-    </div>
+<aside class="sidebar">
+<button class="newchat" onclick="newChat()">+ New Chat</button>
 
-    <h2>Our AI Team</h2>
+<h3>AI Agents</h3>
 
-    <input
-        type="text"
-        id="agent-search"
-        placeholder="Search AI Agent..."
-        oninput="searchAgents()"
-    >
+<div class="agent active" onclick="selectAgent('auto',this)">
+🌐 Main AI Manager
+<small>Automatic selection</small>
+</div>
 
-    <div class="grid" id="agents-list"></div>
+<div id="agentlist"></div>
+</aside>
+
+<main class="main">
+
+<div class="top">
+<span id="currentAgent">Main AI Manager</span>
+<span style="float:right;color:#20c997">● Studio</span>
+</div>
+
+<div id="messages">
+<div class="msg bot">
+Welcome to Chetan AI Studio! 👋
+
+I am your Main AI Manager.
+
+How can I help you today?
+</div>
+</div>
+
+<div class="composer">
+
+<textarea id="message" placeholder="Message Chetan AI Studio..."
+onkeydown="handleEnter(event)"></textarea>
+
+<div class="controls">
+
+<button class="attach" onclick="document.getElementById('files').click()">＋</button>
+
+<select id="agentMode">
+<option value="auto">Auto AI Manager</option>
+<option value="main-ai-manager">Main AI Manager</option>
+</select>
+
+<button class="send" onclick="sendMessage()" id="sendBtn">Send ➤</button>
+
+<input type="file" id="files" multiple
+accept="image/*,video/*,audio/*,.pdf,.txt,.doc,.docx"
+onchange="showFiles()">
 
 </div>
 
-<footer>
-    © 2026 Chetan AI Studio
-</footer>
+<div id="fileinfo"></div>
 
-<script src="bots.js"></script>
-<script src="agent_dashboard.js"></script>
+</div>
+</main>
+</div>
 
+<script>
+
+const API_URL = window.location.origin;
+
+const agentNames = [
+["app-creator","App Creator AI"],
+["app-engineer","App Engineer AI"],
+["game-creator","Game Creator AI"],
+["game-engineer","Game Engineer AI"],
+["web-designer","Web Designer AI"],
+["web-developer","Web Developer AI"],
+["bug-detector","Bug Detector AI"],
+["bug-solver","Bug Solver AI"],
+["ui-designer","UI Designer AI"],
+["ux-expert","UX Expert AI"],
+["ai-architect","AI Architect AI"],
+["ai-programmer","AI Programmer AI"],
+["android-builder","Android Builder AI"],
+["apk-tester","APK Tester AI"]
+];
+
+let selectedAgent="auto";
+let history=[];
+
+const list=document.getElementById("agentlist");
+
+agentNames.forEach(agent=>{
+ const div=document.createElement("div");
+ div.className="agent";
+ div.textContent="🤖 "+agent[1];
+ div.onclick=()=>selectAgent(agent[0],div);
+ list.appendChild(div);
+});
+
+function selectAgent(id,element){
+ selectedAgent=id;
+ document.querySelectorAll(".agent").forEach(x=>x.classList.remove("active"));
+ element.classList.add("active");
+
+ document.getElementById("agentMode").value=id;
+ document.getElementById("currentAgent").textContent=
+ id==="auto"?"Main AI Manager":agentNames.find(x=>x[0]===id)?.[1]||"Main AI Manager";
+}
+
+function addMessage(text,type){
+ const div=document.createElement("div");
+ div.className="msg "+type;
+ div.textContent=text;
+ document.getElementById("messages").appendChild(div);
+ document.getElementById("messages").scrollTop=999999;
+}
+
+function newChat(){
+ history=[];
+ document.getElementById("messages").innerHTML="";
+ addMessage("New chat started! How can I help you?","bot");
+}
+
+function showFiles(){
+ const files=document.getElementById("files").files;
+ document.getElementById("fileinfo").textContent=
+ [...files].map(f=>f.name).join(", ");
+}
+
+function handleEnter(e){
+ if(e.key==="Enter"&&!e.shiftKey){
+  e.preventDefault();
+  sendMessage();
+ }
+}
+
+async function sendMessage(){
+
+ const input=document.getElementById("message");
+ const message=input.value.trim();
+
+ if(!message)return;
+
+ const files=document.getElementById("files").files;
+
+ if(files.length){
+  addMessage("Attachments selected: "+
+  [...files].map(f=>f.name).join(", ")+
+  "\nNote: File upload to AI is not enabled yet.","user");
+ }else{
+  addMessage(message,"user");
+ }
+
+ input.value="";
+
+ const btn=document.getElementById("sendBtn");
+ btn.disabled=true;
+ btn.textContent="Thinking...";
+
+ try{
+
+  const response=await fetch(API_URL+"/api/chat",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    agentId:selectedAgent,
+    message:message,
+    history:history
+   })
+  });
+
+  const data=await response.json();
+
+  if(!response.ok)throw new Error(data.error||"AI request failed");
+
+  addMessage("🤖 "+data.agentName+"\n\n"+data.reply,"bot");
+
+  history.push(
+   {role:"user",text:message},
+   {role:"model",text:data.reply}
+  );
+
+ }catch(error){
+  addMessage("Error: "+error.message,"bot");
+ }
+
+ btn.disabled=false;
+ btn.textContent="Send ➤";
+
+}
+
+</script>
 </body>
 </html>
