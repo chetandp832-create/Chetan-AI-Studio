@@ -254,7 +254,7 @@ async function sendMessage(){
 
   const data=await response.json();
 
-  if(!response.ok)throw new Error(data.error||"AI request failed");
+  if(!response.ok) throw new Error((data.error || "AI request failed") + (data.details ? ": " + data.details : ""));
 
   addMessage("🤖 "+data.agentName+"\n\n"+data.reply,"bot");
 
