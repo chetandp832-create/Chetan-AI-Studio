@@ -24,7 +24,7 @@ app.use(express.static(__dirname));
 const PORT = process.env.PORT || 3000;
 
 const MODEL=
-    rocess.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 
 // ==========================================
