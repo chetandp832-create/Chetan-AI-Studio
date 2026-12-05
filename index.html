@@ -154,6 +154,7 @@ select{
  padding:10px;
  border-radius:8px;
  border:1px solid #354158;
+ max-width:45%;
 }
 
 #files{
@@ -165,8 +166,6 @@ select{
  color:#9ba8bb;
  margin-top:6px;
 }
-
-/* Code Block */
 
 .code-block{
  background:#101522;
@@ -294,12 +293,9 @@ class="attach"
 onclick="document.getElementById('files').click()"
 >＋</button>
 
-<select id="agentMode">
-
+<select id="agentMode" onchange="changeAgentFromSelect()">
 <option value="auto">Auto AI Manager</option>
-
 <option value="main-ai-manager">Main AI Manager</option>
-
 </select>
 
 <button
@@ -312,7 +308,7 @@ id="sendBtn"
 type="file"
 id="files"
 multiple
-accept="image/*,video/*,audio/*,.pdf,.txt,.doc,.docx"
+accept="image/png,image/jpeg,image/webp"
 onchange="showFiles()"
 >
 
@@ -352,6 +348,7 @@ let selectedAgent="auto";
 let history=[];
 
 const list=document.getElementById("agentlist");
+const agentMode=document.getElementById("agentMode");
 
 agentNames.forEach(agent=>{
 
@@ -365,7 +362,15 @@ agentNames.forEach(agent=>{
 
  list.appendChild(div);
 
+ const option=document.createElement("option");
+
+ option.value=agent[0];
+ option.textContent=agent[1];
+
+ agentMode.appendChild(option);
+
 });
+
 
 function selectAgent(id,element){
 
@@ -375,68 +380,68 @@ function selectAgent(id,element){
   x.classList.remove("active");
  });
 
- element.classList.add("active");
+ if(element){
+  element.classList.add("active");
+ }
 
- document.getElementById("agentMode").value=id;
+ agentMode.value=id;
 
  document.getElementById("currentAgent").textContent=
- id==="auto"
+ id==="auto" || id==="main-ai-manager"
  ?"Main AI Manager"
  :agentNames.find(x=>x[0]===id)?.[1]||"Main AI Manager";
 
 }
 
-/* Reliable clipboard function */
+
+function changeAgentFromSelect(){
+
+ const id=agentMode.value;
+
+ const element=[...document.querySelectorAll(".agent")]
+ .find(x=>x.onclick && x.textContent.includes(
+  agentNames.find(a=>a[0]===id)?.[1] || "Main AI Manager"
+ ));
+
+ selectAgent(id,element);
+
+}
+
+
+/* CLIPBOARD */
 
 async function copyText(text){
 
  if(navigator.clipboard && window.isSecureContext){
 
   try{
-
    await navigator.clipboard.writeText(text);
-
    return true;
-
   }catch(error){
-
-   console.warn("Clipboard API failed:",error);
-
+   console.warn(error);
   }
 
  }
 
- return new Promise((resolve)=>{
+ return new Promise(resolve=>{
 
   const temp=document.createElement("textarea");
 
   temp.value=text;
-
-  temp.setAttribute("readonly","");
-
   temp.style.position="fixed";
   temp.style.left="-9999px";
-  temp.style.top="0";
-  temp.style.opacity="0";
 
   document.body.appendChild(temp);
 
   temp.focus();
-
   temp.select();
-
-  temp.setSelectionRange(0,temp.value.length);
 
   let success=false;
 
   try{
-
    success=document.execCommand("copy");
-
   }catch(error){
-
    console.error(error);
-
   }
 
   temp.remove();
@@ -447,7 +452,8 @@ async function copyText(text){
 
 }
 
-/* Add Message with Copy Code */
+
+/* MESSAGE DISPLAY */
 
 function addMessage(text,type){
 
@@ -460,7 +466,6 @@ function addMessage(text,type){
   const codeRegex=/```([^\r\n`]*)\r?\n([\s\S]*?)```/g;
 
   let match;
-
   let lastIndex=0;
 
   while((match=codeRegex.exec(text))!==null){
@@ -472,67 +477,47 @@ function addMessage(text,type){
    if(before){
 
     const p=document.createElement("span");
-
     p.textContent=before;
-
     div.appendChild(p);
 
    }
 
    const wrapper=document.createElement("div");
-
    wrapper.className="code-block";
 
    const pre=document.createElement("pre");
-
    const code=document.createElement("code");
 
    code.textContent=codeText;
 
    pre.appendChild(code);
-
    wrapper.appendChild(pre);
 
    const copyBtn=document.createElement("button");
 
    copyBtn.className="copy-code";
-
    copyBtn.type="button";
-
    copyBtn.textContent="📋 Copy Code";
-
-   /* Store exact code separately to avoid match variable bug */
 
    copyBtn.addEventListener("click",async function(){
 
     copyBtn.disabled=true;
-
     copyBtn.textContent="Copying...";
 
     const success=await copyText(codeText);
 
-    if(success){
-
-     copyBtn.textContent="✓ Copied!";
-
-    }else{
-
-     copyBtn.textContent="❌ Copy Failed";
-
-    }
+    copyBtn.textContent=success
+     ?"✓ Copied!"
+     :"❌ Copy Failed";
 
     setTimeout(()=>{
-
      copyBtn.textContent="📋 Copy Code";
-
      copyBtn.disabled=false;
-
     },2000);
 
    });
 
    wrapper.appendChild(copyBtn);
-
    div.appendChild(wrapper);
 
    lastIndex=codeRegex.lastIndex;
@@ -544,9 +529,7 @@ function addMessage(text,type){
   if(remaining){
 
    const p=document.createElement("span");
-
    p.textContent=remaining;
-
    div.appendChild(p);
 
   }
@@ -563,11 +546,18 @@ function addMessage(text,type){
 
 }
 
+
+/* NEW CHAT */
+
 function newChat(){
 
  history=[];
 
  document.getElementById("messages").innerHTML="";
+
+ document.getElementById("files").value="";
+
+ document.getElementById("fileinfo").textContent="";
 
  addMessage(
   "New chat started! How can I help you?",
@@ -576,26 +566,109 @@ function newChat(){
 
 }
 
+
+/* SHOW SELECTED FILES */
+
 function showFiles(){
 
- const files=document.getElementById("files").files;
+ const files=[...document.getElementById("files").files];
+
+ if(files.length>4){
+
+  alert("Maximum 4 screenshots can be selected.");
+
+  document.getElementById("files").value="";
+  document.getElementById("fileinfo").textContent="";
+
+  return;
+
+ }
+
+ const allowed=[
+  "image/jpeg",
+  "image/png",
+  "image/webp"
+ ];
+
+ for(const file of files){
+
+  if(!allowed.includes(file.type)){
+
+   alert("Please select PNG, JPG, JPEG or WEBP screenshots only.");
+
+   document.getElementById("files").value="";
+   document.getElementById("fileinfo").textContent="";
+
+   return;
+
+  }
+
+  if(file.size>4*1024*1024){
+
+   alert("Each screenshot must be 4 MB or smaller.");
+
+   document.getElementById("files").value="";
+   document.getElementById("fileinfo").textContent="";
+
+   return;
+
+  }
+
+ }
 
  document.getElementById("fileinfo").textContent=
- [...files].map(f=>f.name).join(", ");
+ files.length
+ ? "📷 "+files.length+" screenshot(s): "+files.map(f=>f.name).join(", ")
+ : "";
 
 }
+
+
+/* IMAGE TO BASE64 */
+
+function fileToBase64(file){
+
+ return new Promise((resolve,reject)=>{
+
+  const reader=new FileReader();
+
+  reader.onload=()=>{
+
+   const result=reader.result;
+
+   resolve({
+    mimeType:file.type,
+    data:result.split(",")[1]
+   });
+
+  };
+
+  reader.onerror=()=>reject(
+   new Error("Could not read screenshot: "+file.name)
+  );
+
+  reader.readAsDataURL(file);
+
+ });
+
+}
+
+
+/* ENTER TO SEND */
 
 function handleEnter(e){
 
  if(e.key==="Enter"&&!e.shiftKey){
 
   e.preventDefault();
-
   sendMessage();
 
  }
 
 }
+
+
+/* SEND MESSAGE AND SCREENSHOTS */
 
 async function sendMessage(){
 
@@ -603,34 +676,58 @@ async function sendMessage(){
 
  const message=input.value.trim();
 
- if(!message)return;
+ const files=[
+  ...document.getElementById("files").files
+ ];
 
- const files=document.getElementById("files").files;
+ if(!message && !files.length){
 
- if(files.length){
+  alert("Please enter a message or select a screenshot.");
 
-  addMessage(
-   "Attachments selected: "+
-   [...files].map(f=>f.name).join(", ")+
-   "\nNote: File upload to AI is not enabled yet.",
-   "user"
-  );
-
- }else{
-
-  addMessage(message,"user");
+  return;
 
  }
-
- input.value="";
 
  const btn=document.getElementById("sendBtn");
 
  btn.disabled=true;
-
- btn.textContent="Thinking...";
+ btn.textContent="Uploading...";
 
  try{
+
+  const images=[];
+
+  for(const file of files){
+
+   images.push(
+    await fileToBase64(file)
+   );
+
+  }
+
+  if(message){
+
+   addMessage(message,"user");
+
+  }
+
+  if(files.length){
+
+   addMessage(
+    "📷 "+files.length+" screenshot(s) attached:\n"+
+    files.map(f=>f.name).join("\n"),
+    "user"
+   );
+
+  }
+
+  input.value="";
+
+  document.getElementById("files").value="";
+
+  document.getElementById("fileinfo").textContent="";
+
+  btn.textContent="Thinking...";
 
   const response=await fetch(API_URL+"/api/chat",{
 
@@ -646,7 +743,9 @@ async function sendMessage(){
 
     message:message,
 
-    history:history
+    history:history,
+
+    images:images
 
    })
 
@@ -657,8 +756,8 @@ async function sendMessage(){
   if(!response.ok){
 
    throw new Error(
-    (data.error || "AI request failed")+
-    (data.details ? ": "+data.details : "")
+    (data.error||"AI request failed")+
+    (data.details?": "+data.details:"")
    );
 
   }
@@ -670,9 +769,15 @@ async function sendMessage(){
 
   history.push(
 
-   {role:"user",text:message},
+   {
+    role:"user",
+    text:message || "Please analyze the attached screenshot."
+   },
 
-   {role:"model",text:data.reply}
+   {
+    role:"model",
+    text:data.reply
+   }
 
   );
 
@@ -686,7 +791,6 @@ async function sendMessage(){
  }
 
  btn.disabled=false;
-
  btn.textContent="Send ➤";
 
 }
