@@ -1,7 +1,7 @@
-// ============================================
-// CHETAN AI STUDIO - COMPLETE BACKEND
-// 15 AI AGENTS + LARGE CODE + SCREENSHOT SUPPORT
-// ============================================
+// ==========================================
+// CHETAN AI STUDIO - COMPLETE SERVER
+// 15 AI AGENTS + LARGE CODE + IMAGE SUPPORT
+// ==========================================
 
 const express = require("express");
 const cors = require("cors");
@@ -13,19 +13,25 @@ dotenv.config();
 
 const app = express();
 
-// ============================================
-// SERVER SETTINGS
-// ============================================
-
 const PORT = process.env.PORT || 3000;
 
-const MAX_MESSAGE_LENGTH = 200000;
+// ==========================================
+// LIMITS
+// ==========================================
 
+const MAX_MESSAGE_LENGTH = 200000;
 const MAX_IMAGES = 20;
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 const MAX_TOTAL_IMAGE_SIZE = 200 * 1024 * 1024;
 
-// JSON request limit
+// ==========================================
+// MIDDLEWARE
+// ==========================================
+
+app.use(cors({
+    origin: process.env.FRONTEND_ORIGIN || true
+}));
+
 app.use(express.json({
     limit: "300mb"
 }));
@@ -35,15 +41,11 @@ app.use(express.urlencoded({
     limit: "300mb"
 }));
 
-app.use(cors({
-    origin: process.env.FRONTEND_ORIGIN || true
-}));
-
 app.use(express.static(__dirname));
 
-// ============================================
-// GEMINI SETTINGS
-// ============================================
+// ==========================================
+// GEMINI CONFIGURATION
+// ==========================================
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
@@ -53,7 +55,6 @@ const GEMINI_MODEL =
 let genAI = null;
 
 async function getAI() {
-
     if (!GEMINI_API_KEY) {
         throw new Error(
             "GEMINI_API_KEY is missing in Render Environment"
@@ -71,9 +72,9 @@ async function getAI() {
     return genAI;
 }
 
-// ============================================
-// 15 AI AGENTS
-// ============================================
+// ==========================================
+// ALL 15 AI AGENTS
+// ==========================================
 
 const agents = {
 
@@ -154,16 +155,104 @@ const agents = {
 
 };
 
-// ============================================
-// AGENT INSTRUCTIONS
-// ============================================
+// ==========================================
+// AGENT NAME MATCHING
+// ==========================================
+
+function normalizeAgentId(value) {
+
+    return String(value || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[_\s]+/g, "-")
+        .replace(/[^a-z0-9-]/g, "")
+        .replace(/-+/g, "-")
+        .replace(/^-|-$/g, "");
+
+}
+
+const agentAliases = {
+
+    "main-ai-manager": "main-ai-manager",
+    "main-ai-manager-ai": "main-ai-manager",
+    "main-manager": "main-ai-manager",
+
+    "app-creator": "app-creator",
+    "app-creator-ai": "app-creator",
+
+    "app-engineer": "app-engineer",
+    "app-engineer-ai": "app-engineer",
+
+    "game-creator": "game-creator",
+    "game-creator-ai": "game-creator",
+
+    "game-engineer": "game-engineer",
+    "game-engineer-ai": "game-engineer",
+
+    "web-designer": "web-designer",
+    "web-designer-ai": "web-designer",
+
+    "web-developer": "web-developer",
+    "web-developer-ai": "web-developer",
+
+    "bug-detector": "bug-detector",
+    "bug-detector-ai": "bug-detector",
+
+    "bug-solver": "bug-solver",
+    "bug-solver-ai": "bug-solver",
+
+    "ui-designer": "ui-designer",
+    "ui-designer-ai": "ui-designer",
+
+    "ux-expert": "ux-expert",
+    "ux-expert-ai": "ux-expert",
+
+    "ai-architect": "ai-architect",
+    "ai-architect-ai": "ai-architect",
+
+    "ai-programmer": "ai-programmer",
+    "ai-programmer-ai": "ai-programmer",
+
+    "android-builder": "android-builder",
+    "android-builder-ai": "android-builder",
+
+    "apk-tester": "apk-tester",
+    "apk-tester-ai": "apk-tester"
+
+};
+
+function resolveAgent(value) {
+
+    const normalized = normalizeAgentId(value);
+
+    const resolved =
+        agentAliases[normalized] || normalized;
+
+    if (agents[resolved]) {
+        return {
+            id: resolved,
+            fallbackUsed: false
+        };
+    }
+
+    // Unknown agent par Main AI Manager
+    return {
+        id: "main-ai-manager",
+        fallbackUsed: true
+    };
+
+}
+
+// ==========================================
+// LOAD AGENT INSTRUCTIONS
+// ==========================================
 
 function getAgentInstructions(agentId) {
 
     const agent = agents[agentId];
 
     if (!agent) {
-        throw new Error("Invalid AI agent selected");
+        throw new Error("Agent configuration not found");
     }
 
     const filePath = path.join(
@@ -178,11 +267,12 @@ function getAgentInstructions(agentId) {
     }
 
     return fs.readFileSync(filePath, "utf8");
+
 }
 
-// ============================================
+// ==========================================
 // HEALTH CHECK
-// ============================================
+// ==========================================
 
 app.get("/api/health", (req, res) => {
 
@@ -214,15 +304,15 @@ app.get("/api/health", (req, res) => {
 
 });
 
-// ============================================
-// GET ALL AGENTS
-// ============================================
+// ==========================================
+// AGENT LIST
+// ==========================================
 
 app.get("/api/agents", (req, res) => {
 
-    const list = Object.entries(agents).map(
+    const agentList = Object.entries(agents).map(
         ([id, agent]) => ({
-            id,
+            id: id,
             name: agent.name
         })
     );
@@ -231,37 +321,34 @@ app.get("/api/agents", (req, res) => {
 
         success: true,
 
-        totalAgents: list.length,
+        totalAgents: agentList.length,
 
-        agents: list
+        agents: agentList
 
     });
 
 });
 
-// ============================================
-// HISTORY MANAGEMENT
-// ============================================
+// ==========================================
+// CHAT HISTORY
+// ==========================================
 
-function prepareHistory(history, currentMessage) {
+function prepareHistory(history, message) {
 
     if (!Array.isArray(history)) {
         return [];
     }
 
-    // Large code messages ke liye history kam rakhenge
-    const isLargeMessage = currentMessage.length > 50000;
+    const maxHistory =
+        message.length > 50000 ? 2 : 10;
 
-    const maxHistory = isLargeMessage ? 2 : 10;
-
-    const selectedHistory = history.slice(-maxHistory);
-
-    return selectedHistory
+    return history
         .filter(item =>
             item &&
             ["user", "model"].includes(item.role) &&
             typeof item.content === "string"
         )
+        .slice(-maxHistory)
         .map(item => ({
 
             role: item.role,
@@ -274,26 +361,23 @@ function prepareHistory(history, currentMessage) {
 
 }
 
-// ============================================
-// IMAGE VALIDATION
-// ============================================
+// ==========================================
+// IMAGE PROCESSING
+// ==========================================
 
 function prepareImages(images) {
 
     if (!images) {
-        return {
-            parts: [],
-            totalSize: 0
-        };
+        return [];
     }
 
     if (!Array.isArray(images)) {
-        throw new Error("Images must be an array");
+        throw new Error("Invalid image format");
     }
 
     if (images.length > MAX_IMAGES) {
         throw new Error(
-            "Maximum 20 screenshots allowed at one time"
+            "Maximum 20 screenshots allowed"
         );
     }
 
@@ -305,7 +389,7 @@ function prepareImages(images) {
 
     let totalSize = 0;
 
-    const parts = [];
+    const imageParts = [];
 
     for (const image of images) {
 
@@ -314,12 +398,12 @@ function prepareImages(images) {
             typeof image.data !== "string" ||
             !image.mimeType
         ) {
-            throw new Error("Invalid image data");
+            throw new Error("Invalid screenshot data");
         }
 
         if (!allowedTypes.includes(image.mimeType)) {
             throw new Error(
-                "Only PNG, JPEG and WEBP images are allowed"
+                "Only PNG, JPEG and WEBP images are supported"
             );
         }
 
@@ -332,17 +416,17 @@ function prepareImages(images) {
             throw new Error("Invalid Base64 image");
         }
 
-        const imageSize = Math.floor(
+        const size = Math.floor(
             (base64.length * 3) / 4
         );
 
-        if (imageSize > MAX_IMAGE_SIZE) {
+        if (size > MAX_IMAGE_SIZE) {
             throw new Error(
-                "Each screenshot must be 10 MB or smaller"
+                "One screenshot cannot exceed 10 MB"
             );
         }
 
-        totalSize += imageSize;
+        totalSize += size;
 
         if (totalSize > MAX_TOTAL_IMAGE_SIZE) {
             throw new Error(
@@ -350,7 +434,7 @@ function prepareImages(images) {
             );
         }
 
-        parts.push({
+        imageParts.push({
 
             inlineData: {
                 mimeType: image.mimeType,
@@ -361,16 +445,13 @@ function prepareImages(images) {
 
     }
 
-    return {
-        parts,
-        totalSize
-    };
+    return imageParts;
 
 }
 
-// ============================================
+// ==========================================
 // MAIN CHAT API
-// ============================================
+// ==========================================
 
 app.post("/api/chat", async (req, res) => {
 
@@ -383,13 +464,11 @@ app.post("/api/chat", async (req, res) => {
             images
         } = req.body || {};
 
-        // ------------------------------------
-        // MESSAGE VALIDATION
-        // ------------------------------------
+        // Validate message
 
         if (
-            !message ||
-            typeof message !== "string"
+            typeof message !== "string" ||
+            !message.trim()
         ) {
 
             return res.status(400).json({
@@ -408,65 +487,41 @@ app.post("/api/chat", async (req, res) => {
 
                 success: false,
 
-                error: "Message limit is 200000 characters"
+                error: "Maximum message length is 200000 characters"
 
             });
 
         }
 
-        // ------------------------------------
-        // AGENT VALIDATION
-        // ------------------------------------
+        // Resolve agent ID
 
-        const selectedAgent =
-            agentId || "main-ai-manager";
+        const agentResult = resolveAgent(agentId);
 
-        if (!agents[selectedAgent]) {
+        const selectedAgent = agentResult.id;
 
-            return res.status(400).json({
-
-                success: false,
-
-                error: "Invalid AI agent"
-
-            });
-
-        }
-
-        // ------------------------------------
-        // LOAD AGENT INSTRUCTIONS
-        // ------------------------------------
+        // Load agent instructions
 
         const systemInstruction =
             getAgentInstructions(selectedAgent);
 
-        // ------------------------------------
-        // PREPARE SCREENSHOTS
-        // ------------------------------------
+        // Prepare images
 
-        const imageData = prepareImages(images);
+        const imageParts = prepareImages(images);
 
-        // ------------------------------------
-        // PREPARE CHAT HISTORY
-        // ------------------------------------
+        // Prepare history
 
         const chatHistory = prepareHistory(
             history,
             message
         );
 
-        // ------------------------------------
-        // CURRENT USER MESSAGE
-        // ------------------------------------
+        // Prepare current message
 
         const userParts = [
-
             {
                 text: message
             },
-
-            ...imageData.parts
-
+            ...imageParts
         ];
 
         const contents = [
@@ -480,15 +535,11 @@ app.post("/api/chat", async (req, res) => {
 
         ];
 
-        // ------------------------------------
-        // CONNECT GEMINI
-        // ------------------------------------
+        // Connect AI
 
         const ai = await getAI();
 
-        // ------------------------------------
-        // GENERATE AI RESPONSE
-        // ------------------------------------
+        // Generate response
 
         const response = await ai.models.generateContent({
 
@@ -509,16 +560,10 @@ app.post("/api/chat", async (req, res) => {
         const reply = response.text || "";
 
         if (!reply) {
-
-            throw new Error(
-                "AI returned an empty response"
-            );
-
+            throw new Error("AI returned an empty response");
         }
 
-        // ------------------------------------
-        // SEND RESPONSE
-        // ------------------------------------
+        // Send result
 
         res.json({
 
@@ -528,28 +573,23 @@ app.post("/api/chat", async (req, res) => {
 
             agentName: agents[selectedAgent].name,
 
+            fallbackUsed: agentResult.fallbackUsed,
+
             reply: reply,
 
             response: reply,
 
             text: reply,
 
-            imageCount: imageData.parts.length
+            imageCount: imageParts.length
 
         });
 
     } catch (error) {
 
-        console.error(
-            "CHAT ERROR:",
-            error
-        );
+        console.error("CHAT ERROR:", error);
 
-        const status = error.status || 500;
-
-        res.status(
-            status >= 400 && status < 600 ? status : 500
-        ).json({
+        res.status(500).json({
 
             success: false,
 
@@ -561,9 +601,43 @@ app.post("/api/chat", async (req, res) => {
 
 });
 
-// ============================================
-// 404 HANDLER
-// ============================================
+// ==========================================
+// JSON PARSE ERROR HANDLER
+// ==========================================
+
+app.use((error, req, res, next) => {
+
+    if (error instanceof SyntaxError && error.status === 400) {
+
+        return res.status(400).json({
+
+            success: false,
+
+            error: "Invalid JSON request"
+
+        });
+
+    }
+
+    if (error.type === "entity.too.large") {
+
+        return res.status(413).json({
+
+            success: false,
+
+            error: "Request is too large"
+
+        });
+
+    }
+
+    next(error);
+
+});
+
+// ==========================================
+// 404
+// ==========================================
 
 app.use((req, res) => {
 
@@ -571,23 +645,23 @@ app.use((req, res) => {
 
         success: false,
 
-        error: "API route not found"
+        error: "Route not found"
 
     });
 
 });
 
-// ============================================
-// SERVER START
-// ============================================
+// ==========================================
+// START SERVER
+// ==========================================
 
 app.listen(PORT, () => {
 
-    console.log("--------------------------------");
+    console.log("================================");
 
-    console.log("CHETAN AI STUDIO BACKEND STARTED");
+    console.log("CHETAN AI STUDIO STARTED");
 
-    console.log("--------------------------------");
+    console.log("================================");
 
     console.log("Port:", PORT);
 
@@ -599,10 +673,10 @@ app.listen(PORT, () => {
 
     console.log("Maximum Screenshots:", MAX_IMAGES);
 
-    console.log("Maximum Image Size: 10 MB each");
+    console.log("Maximum Screenshot Size: 10 MB");
 
-    console.log("Total Image Limit: 200 MB");
+    console.log("Total Screenshot Limit: 200 MB");
 
-    console.log("--------------------------------");
+    console.log("================================");
 
 });
