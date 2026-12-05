@@ -1,6 +1,6 @@
 // ==========================================
-// CHETAN AI STUDIO
-// MULTI AGENT AI BACKEND
+// CHETAN AI STUDIO - MULTI AGENT BACKEND
+// IMAGE / SCREENSHOT SUPPORT
 // ==========================================
 
 const express = require("express");
@@ -16,15 +16,24 @@ const app = express();
 app.use(cors());
 
 app.use(express.json({
-    limit: "10mb"
+    limit: "25mb"
 }));
 
 app.use(express.static(__dirname));
 
 const PORT = process.env.PORT || 3000;
 
-const MODEL=
+const MODEL =
     process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+
+const MAX_IMAGES = 4;
+const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
+
+const ALLOWED_IMAGE_TYPES = [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+];
 
 
 // ==========================================
@@ -88,21 +97,11 @@ async function getAI() {
 
     if (!aiClient) {
 
-        console.log("Loading Gemini SDK...");
-
         const sdk = await import("@google/genai");
-
-        if (!sdk.GoogleGenAI) {
-            throw new Error(
-                "GoogleGenAI SDK class not found"
-            );
-        }
 
         aiClient = new sdk.GoogleGenAI({
             apiKey: process.env.GEMINI_API_KEY
         });
-
-        console.log("Gemini SDK loaded successfully");
     }
 
     return aiClient;
@@ -118,9 +117,7 @@ function getAgentInstructions(agentId) {
     const file = agents[agentId];
 
     if (!file) {
-        throw new Error(
-            "Invalid Agent: " + agentId
-        );
+        throw new Error("Invalid Agent: " + agentId);
     }
 
     const filePath = path.join(__dirname, file);
@@ -141,8 +138,6 @@ function getAgentInstructions(agentId) {
 
 async function selectAgent(ai, message) {
 
-    console.log("Main AI Manager started");
-
     const managerInstructions =
         getAgentInstructions("main-ai-manager");
 
@@ -161,7 +156,6 @@ You are the Main AI Manager of Chetan AI Studio.
 Choose the best specialist for the user's request.
 
 Available Agents:
-
 ${availableAgents}
 
 User Request:
@@ -172,33 +166,19 @@ Do not explain your choice.
 `;
 
     const result = await ai.models.generateContent({
-
         model: MODEL,
-
         contents: prompt
-
     });
 
     const answer = (result.text || "")
         .trim()
         .toLowerCase();
 
-    console.log("Manager selected:", answer);
-
     const selectedAgent =
         Object.keys(agentDescriptions)
         .find(id => answer.includes(id));
 
-    if (!selectedAgent) {
-
-        console.log(
-            "No specialist matched. Using Main AI Manager."
-        );
-
-        return "main-ai-manager";
-    }
-
-    return selectedAgent;
+    return selectedAgent || "main-ai-manager";
 }
 
 
@@ -214,7 +194,6 @@ function prepareHistory(history) {
 
     return history.slice(-10)
         .map(item => ({
-
             role: item.role === "model"
                 ? "model"
                 : "user",
@@ -223,11 +202,75 @@ function prepareHistory(history) {
                 text: String(item.text || "")
                     .slice(0, 5000)
             }]
-
         }))
         .filter(item =>
             item.parts[0].text.trim()
         );
+}
+
+
+// ==========================================
+// IMAGE VALIDATION
+// ==========================================
+
+function prepareImages(images) {
+
+    if (!Array.isArray(images)) {
+        return [];
+    }
+
+    if (images.length > MAX_IMAGES) {
+        throw new Error(
+            "Maximum 4 screenshots can be sent at once."
+        );
+    }
+
+    let totalSize = 0;
+
+    return images.map(image => {
+
+        if (
+            !image ||
+            !ALLOWED_IMAGE_TYPES.includes(image.mimeType) ||
+            typeof image.data !== "string"
+        ) {
+            throw new Error(
+                "Unsupported image. Use PNG, JPG, JPEG or WEBP."
+            );
+        }
+
+        const base64 = image.data.replace(
+            /^data:image\/[a-zA-Z0-9.+-]+;base64,/,
+            ""
+        );
+
+        if (
+            !base64 ||
+            !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)
+        ) {
+            throw new Error("Invalid image data.");
+        }
+
+        const size = Buffer.from(
+            base64,
+            "base64"
+        ).length;
+
+        if (size > MAX_IMAGE_SIZE) {
+            throw new Error(
+                "Each screenshot must be 4 MB or smaller."
+            );
+        }
+
+        totalSize += size;
+
+        return {
+            mimeType: image.mimeType,
+            data: base64
+        };
+
+    }).filter(Boolean);
+
 }
 
 
@@ -238,18 +281,12 @@ function prepareHistory(history) {
 app.get("/api/health", (req, res) => {
 
     res.json({
-
         success: true,
-
         message: "Chetan AI Studio Backend is running!",
-
         totalAgents: Object.keys(agents).length,
-
-        geminiConfigured:
-            Boolean(process.env.GEMINI_API_KEY),
-
-        model: MODEL
-
+        geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+        model: MODEL,
+        imageSupport: true
     });
 
 });
@@ -263,36 +300,26 @@ app.get("/api/agents", (req, res) => {
 
     const agentList =
         Object.keys(agents).map(id => ({
-
             id,
-
             file: agents[id],
-
             description:
                 agentDescriptions[id] || "Main AI Manager"
-
         }));
 
     res.json({
-
         success: true,
-
         totalAgents: agentList.length,
-
         agents: agentList
-
     });
 
 });
 
 
 // ==========================================
-// CHAT API
+// CHAT API WITH IMAGE SUPPORT
 // ==========================================
 
 app.post("/api/chat", async (req, res) => {
-
-    console.log("--------------------------------");
 
     console.log("New Chat Request Received");
 
@@ -301,46 +328,38 @@ app.post("/api/chat", async (req, res) => {
         const {
             message,
             agentId,
-            history
+            history,
+            images
         } = req.body || {};
 
+        const imageParts = prepareImages(images);
 
-        // CHECK MESSAGE
+        const userMessage =
+            typeof message === "string"
+                ? message.trim()
+                : "";
 
-        if (
-            !message ||
-            typeof message !== "string" ||
-            !message.trim()
-        ) {
+        if (!userMessage && imageParts.length === 0) {
 
             return res.status(400).json({
-
                 success: false,
-
-                error: "Please enter a message"
-
+                error: "Please enter a message or attach a screenshot."
             });
 
         }
 
-
-        if (message.length > 10000) {
+        if (userMessage.length > 10000) {
 
             return res.status(400).json({
-
                 success: false,
-
                 error: "Message is too long"
-
             });
 
         }
 
-
-        console.log("Message received:", message.slice(0, 100));
-
-
-        // CONNECT GEMINI
+        const finalMessage =
+            userMessage ||
+            "Please inspect the attached screenshot and explain what is visible.";
 
         console.log("Connecting to Gemini...");
 
@@ -358,18 +377,15 @@ app.post("/api/chat", async (req, res) => {
         ) {
 
             selectedAgent =
-                await selectAgent(ai, message);
+                await selectAgent(ai, finalMessage);
 
         } else {
 
             if (!agents[agentId]) {
 
                 return res.status(400).json({
-
                     success: false,
-
                     error: "Invalid AI Agent"
-
                 });
 
             }
@@ -379,40 +395,54 @@ app.post("/api/chat", async (req, res) => {
         }
 
 
-        console.log(
-            "Final Agent:",
-            selectedAgent
-        );
+        console.log("Final Agent:", selectedAgent);
 
 
-        // LOAD INSTRUCTIONS
+        // LOAD AGENT INSTRUCTIONS
 
         const instructions =
             getAgentInstructions(selectedAgent);
 
 
-        // BUILD HISTORY
+        // BUILD USER MESSAGE PARTS
+
+        const userParts = [
+            {
+                text: finalMessage
+            }
+        ];
+
+        imageParts.forEach(image => {
+
+            userParts.push({
+                inlineData: {
+                    mimeType: image.mimeType,
+                    data: image.data
+                }
+            });
+
+        });
+
+
+        // BUILD CONTENTS
 
         const contents = [
-
             ...prepareHistory(history),
 
             {
-
                 role: "user",
-
-                parts: [{
-                    text: message
-                }]
-
+                parts: userParts
             }
-
         ];
 
 
         // GENERATE RESPONSE
 
-        console.log("Sending request to Gemini...");
+        console.log(
+            "Sending request to Gemini with",
+            imageParts.length,
+            "images"
+        );
 
         const response =
             await ai.models.generateContent({
@@ -422,9 +452,7 @@ app.post("/api/chat", async (req, res) => {
                 contents: contents,
 
                 config: {
-
                     systemInstruction: instructions
-
                 }
 
             });
@@ -433,18 +461,14 @@ app.post("/api/chat", async (req, res) => {
         const reply = response.text;
 
         if (!reply) {
-
             throw new Error(
                 "Gemini returned an empty response"
             );
-
         }
 
 
         console.log("Gemini response received successfully");
 
-
-        // SEND RESPONSE
 
         res.json({
 
@@ -463,22 +487,10 @@ app.post("/api/chat", async (req, res) => {
 
     } catch (error) {
 
-        // DETAILED SERVER ERROR
+        console.error("AI ERROR:", error);
 
-        console.error("========== AI ERROR ==========");
-
-        console.error("Error Name:", error.name);
-
-        console.error("Error Message:", error.message);
-
-        console.error("Error Stack:", error.stack);
-
-        console.error("==============================");
-
-
-        // SAFE ERROR MESSAGE
-
-        let safeMessage = String(error.message || "Unknown error");
+        let safeMessage =
+            String(error.message || "Unknown error");
 
         if (process.env.GEMINI_API_KEY) {
 
@@ -492,8 +504,15 @@ app.post("/api/chat", async (req, res) => {
 
         }
 
+        const status =
+            safeMessage.includes("Maximum") ||
+            safeMessage.includes("Unsupported") ||
+            safeMessage.includes("Invalid image") ||
+            safeMessage.includes("4 MB")
+                ? 400
+                : 500;
 
-        res.status(500).json({
+        res.status(status).json({
 
             success: false,
 
@@ -514,33 +533,13 @@ app.post("/api/chat", async (req, res) => {
 
 app.listen(PORT, () => {
 
-    console.log(
-        "================================"
-    );
-
-    console.log(
-        "CHETAN AI STUDIO IS RUNNING"
-    );
-
-    console.log(
-        "Port:", PORT
-    );
-
-    console.log(
-        "Total Agents:", Object.keys(agents).length
-    );
-
-    console.log(
-        "Gemini Model:", MODEL
-    );
-
-    console.log(
-        "Gemini API Key Present:",
-        Boolean(process.env.GEMINI_API_KEY)
-    );
-
-    console.log(
-        "================================"
-    );
+    console.log("================================");
+    console.log("CHETAN AI STUDIO IS RUNNING");
+    console.log("Port:", PORT);
+    console.log("Total Agents:", Object.keys(agents).length);
+    console.log("Gemini Model:", MODEL);
+    console.log("Image Support: Enabled");
+    console.log("Gemini API Key Present:", Boolean(process.env.GEMINI_API_KEY));
+    console.log("================================");
 
 });
